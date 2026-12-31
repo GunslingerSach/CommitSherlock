@@ -1,11 +1,11 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  Activity,
+  ArrowLeft,
   BarChart3,
   FileSearch,
-  Home,
   Radar,
   Shield,
+  Sparkles,
 } from 'lucide-react';
 import {
   createInvestigation,
@@ -20,15 +20,12 @@ import WorkspaceView from './components/WorkspaceView.jsx';
 import ReportView from './components/ReportView.jsx';
 import EvaluationView from './components/EvaluationView.jsx';
 
-const NAV_ITEMS = [
-  { id: 'dashboard', label: 'Dashboard', icon: Home },
-  { id: 'workspace', label: 'Workspace', icon: Radar },
-  { id: 'report', label: 'Final Report', icon: FileSearch },
-  { id: 'evaluation', label: 'Evaluation', icon: BarChart3 },
-];
-
 export default function App() {
-  const [activeTab, setActiveTab] = useState('dashboard');
+  // 'home' | 'investigation' | 'benchmarks'
+  const [page, setPage] = useState('home');
+  // 'activity' | 'report'
+  const [invSubTab, setInvSubTab] = useState('activity');
+
   const [health, setHealth] = useState(null);
   const [investigations, setInvestigations] = useState([]);
   const [activeInv, setActiveInv] = useState(null);
@@ -69,9 +66,7 @@ export default function App() {
         onStatus: (data) => {
           if (data?.message) setStatusMessage(data.message);
           setActiveInv((prev) =>
-            prev && prev.id === invId
-              ? { ...prev, status: data.status }
-              : prev
+            prev && prev.id === invId ? { ...prev, status: data.status } : prev
           );
         },
         onIndexed: (data) => {
@@ -150,16 +145,18 @@ export default function App() {
   const handleStartInvestigation = async (repoUrl, bugDescription) => {
     const rec = await createInvestigation(repoUrl, bugDescription);
     setActiveInv(rec);
-    setStatusMessage('Initializing investigation...');
-    setActiveTab('workspace');
+    setStatusMessage('Cloning repository into an isolated workspace...');
+    setInvSubTab('activity');
+    setPage('investigation');
     refreshList();
     attachStream(rec.id);
   };
 
-  const handleOpenInvestigation = async (invId, targetTab = 'workspace') => {
+  const handleOpenInvestigation = async (invId, targetSubTab = 'activity') => {
     const rec = await getInvestigation(invId);
     setActiveInv(rec);
-    setActiveTab(targetTab);
+    setInvSubTab(rec.report && targetSubTab === 'report' ? 'report' : 'activity');
+    setPage('investigation');
     if (!['completed', 'failed'].includes(rec.status)) {
       attachStream(invId);
     }
@@ -170,107 +167,157 @@ export default function App() {
     if (activeInv?.id === invId) {
       if (streamCleanupRef.current) streamCleanupRef.current();
       setActiveInv(null);
+      if (page === 'investigation') setPage('home');
     }
     refreshList();
   };
 
+  const apiReady = !!health?.gemini_api_key_configured;
+
   return (
-    <div className="flex min-h-screen bg-surface-950 text-slate-100">
-      {/* Sidebar */}
-      <aside className="hidden w-64 shrink-0 flex-col border-r border-surface-800 bg-surface-900/90 md:flex">
-        <div className="flex items-center gap-3 border-b border-surface-800 px-5 py-5">
-          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-500/15 ring-1 ring-emerald-500/30">
-            <Shield className="h-5 w-5 text-emerald-400" />
-          </div>
-          <div>
-            <div className="text-sm font-bold tracking-tight text-white">CommitSherlock</div>
-            <div className="text-[11px] text-slate-400">AI Repo Investigator</div>
-          </div>
-        </div>
+    <div className="min-h-screen text-slate-100 flex flex-col">
+      {/* Clean Sticky Top Navbar */}
+      <header className="sticky top-0 z-30 border-b border-white/[0.07] bg-surface-950/80 backdrop-blur-md">
+        <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-4 px-5 sm:px-8">
+          {/* Brand */}
+          <button
+            type="button"
+            onClick={() => setPage('home')}
+            className="flex items-center gap-2.5 text-left transition hover:opacity-90"
+          >
+            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-500/15 ring-1 ring-emerald-500/30">
+              <Shield className="h-4 w-4 text-emerald-400" />
+            </div>
+            <div className="leading-tight">
+              <div className="text-sm font-semibold tracking-tight text-white">
+                CommitSherlock
+              </div>
+              <div className="hidden text-[11px] text-slate-400 sm:block">
+                AI Bug Investigator
+              </div>
+            </div>
+          </button>
 
-        <nav className="flex-1 space-y-1 p-3">
-          {NAV_ITEMS.map((item) => {
-            const Icon = item.icon;
-            const active = activeTab === item.id;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => setActiveTab(item.id)}
-                className={`flex w-full items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-medium transition ${
-                  active
-                    ? 'bg-emerald-500/15 text-emerald-300 ring-1 ring-emerald-500/30'
-                    : 'text-slate-400 hover:bg-surface-800 hover:text-slate-200'
-                }`}
-              >
-                <Icon className="h-4 w-4" />
-                <span>{item.label}</span>
-              </button>
-            );
-          })}
-        </nav>
+          {/* Primary Navigation — Only 2 clear destinations */}
+          <nav className="flex items-center gap-1 rounded-xl border border-white/[0.08] bg-surface-900/90 p-1">
+            <button
+              type="button"
+              onClick={() => setPage('home')}
+              className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-medium transition ${
+                page === 'home' || page === 'investigation'
+                  ? 'bg-white/[0.1] text-white shadow-sm'
+                  : 'text-slate-400 hover:text-slate-200'
+              }`}
+            >
+              <Sparkles className="h-3.5 w-3.5" />
+              Investigate
+            </button>
+            <button
+              type="button"
+              onClick={() => setPage('benchmarks')}
+              className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-medium transition ${
+                page === 'benchmarks'
+                  ? 'bg-white/[0.1] text-white shadow-sm'
+                  : 'text-slate-400 hover:text-slate-200'
+              }`}
+            >
+              <BarChart3 className="h-3.5 w-3.5" />
+              Benchmarks
+            </button>
+          </nav>
 
-        <div className="border-t border-surface-800 p-4 text-[11px] text-slate-500">
-          <div className="flex items-center gap-2">
-            <Activity className="h-3.5 w-3.5 text-emerald-400" />
-            <span>
-              {health ? `API online · max ${health.max_tool_calls} tools` : 'Connecting to API...'}
+          {/* Status Indicator */}
+          <div className="flex items-center gap-2 rounded-full border border-white/[0.08] bg-surface-900/80 px-3 py-1.5 text-[11px]">
+            <span
+              className={`h-2 w-2 rounded-full ${
+                !health
+                  ? 'bg-slate-500'
+                  : apiReady
+                  ? 'bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.7)]'
+                  : 'bg-amber-400'
+              }`}
+            />
+            <span className="hidden text-slate-300 sm:inline">
+              {!health
+                ? 'Offline'
+                : apiReady
+                ? health.gemini_model
+                : 'API key missing'}
             </span>
           </div>
         </div>
-      </aside>
+      </header>
 
-      {/* Mobile Top Nav */}
-      <div className="flex flex-1 flex-col min-w-0">
-        <header className="flex items-center justify-between border-b border-surface-800 bg-surface-900 px-4 py-3 md:hidden">
-          <div className="flex items-center gap-2">
-            <Shield className="h-5 w-5 text-emerald-400" />
-            <span className="text-sm font-bold text-white">CommitSherlock</span>
-          </div>
-          <div className="flex items-center gap-1">
-            {NAV_ITEMS.map((item) => {
-              const Icon = item.icon;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => setActiveTab(item.id)}
-                  title={item.label}
-                  className={`rounded-lg p-2 ${
-                    activeTab === item.id
-                      ? 'bg-emerald-500/20 text-emerald-300'
-                      : 'text-slate-400'
-                  }`}
-                >
-                  <Icon className="h-4 w-4" />
-                </button>
-              );
-            })}
-          </div>
-        </header>
+      {/* Main Container */}
+      <main className="mx-auto w-full max-w-6xl flex-1 px-5 py-8 sm:px-8 sm:py-10">
+        {page === 'home' && (
+          <DashboardView
+            health={health}
+            investigations={investigations}
+            onStartInvestigation={handleStartInvestigation}
+            onOpenInvestigation={handleOpenInvestigation}
+            onDeleteInvestigation={handleDeleteInvestigation}
+          />
+        )}
 
-        {/* Main Content */}
-        <main className="mx-auto w-full max-w-6xl flex-1 p-5 sm:p-8">
-          {activeTab === 'dashboard' && (
-            <DashboardView
-              health={health}
-              investigations={investigations}
-              onStartInvestigation={handleStartInvestigation}
-              onOpenInvestigation={handleOpenInvestigation}
-              onDeleteInvestigation={handleDeleteInvestigation}
-            />
-          )}
-          {activeTab === 'workspace' && (
-            <WorkspaceView
-              investigation={activeInv}
-              statusMessage={statusMessage}
-              onViewReport={() => setActiveTab('report')}
-            />
-          )}
-          {activeTab === 'report' && <ReportView investigation={activeInv} />}
-          {activeTab === 'evaluation' && <EvaluationView health={health} />}
-        </main>
-      </div>
+        {page === 'investigation' && (
+          <div className="space-y-6">
+            {/* Simple Back + View Switcher Bar */}
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <button
+                type="button"
+                onClick={() => setPage('home')}
+                className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-400 transition hover:text-white"
+              >
+                <ArrowLeft className="h-3.5 w-3.5" />
+                Back to all investigations
+              </button>
+
+              {activeInv && (
+                <div className="flex items-center gap-1 rounded-xl border border-white/[0.08] bg-surface-900 p-1">
+                  <button
+                    type="button"
+                    onClick={() => setInvSubTab('activity')}
+                    className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-medium transition ${
+                      invSubTab === 'activity'
+                        ? 'bg-emerald-500/15 text-emerald-300 ring-1 ring-emerald-500/30'
+                        : 'text-slate-400 hover:text-slate-200'
+                    }`}
+                  >
+                    <Radar className="h-3.5 w-3.5" />
+                    Live Activity
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setInvSubTab('report')}
+                    disabled={!activeInv.report}
+                    className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-medium transition disabled:cursor-not-allowed disabled:opacity-40 ${
+                      invSubTab === 'report'
+                        ? 'bg-emerald-500/15 text-emerald-300 ring-1 ring-emerald-500/30'
+                        : 'text-slate-400 hover:text-slate-200'
+                    }`}
+                  >
+                    <FileSearch className="h-3.5 w-3.5" />
+                    Final Report
+                  </button>
+                </div>
+              )}
+            </div>
+
+            {invSubTab === 'activity' ? (
+              <WorkspaceView
+                investigation={activeInv}
+                statusMessage={statusMessage}
+                onViewReport={() => setInvSubTab('report')}
+              />
+            ) : (
+              <ReportView investigation={activeInv} />
+            )}
+          </div>
+        )}
+
+        {page === 'benchmarks' && <EvaluationView health={health} />}
+      </main>
     </div>
   );
 }
