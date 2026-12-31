@@ -1,0 +1,23 @@
+services:
+  - type: web
+    name: commitsherlock
+    runtime: docker
+    plan: free
+    region: oregon
+    autoDeploy: true
+    healthCheckPath: /api/health
+    envVars:
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GEMINI_MODEL
+        value: gemini-3.5-flash-lite
+      - key: MAX_TOOL_CALLS
+        value: "12"
+      - key: MAX_REPO_SIZE_MB
+        value: "200"
+      - key: MAX_FILE_COUNT
+        value: "2500"
+      - key: SQLITE_DB_PATH
+        value: /app/data/commitsherlock.db
+      - key: TEMP_CLONE_DIR
+        value: /app/data/tmp_repos
